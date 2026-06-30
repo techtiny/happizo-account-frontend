@@ -3,103 +3,11 @@ import {
   FolderOpen, Edit2, X, Save, AlertTriangle, Plus,
   TrendingUp, IndianRupee, BarChart2, FileText
 } from 'lucide-react';
-import api from '../api/api';
+import api, { projectsApi } from '../api/api';
 
 const BUDGET_RATIO = 0.80;
-const STORAGE_KEY = 'pwj_projects_v2';
 
 const EMPTY_EXPENSES = { material: 0, labour: 0, subcontract: 0, consultants: 0, miscellaneous: 0 };
-
-const INITIAL_PROJECTS = [
-  {
-    // Real data from PDF — Padma Shyam project
-    id: 1,
-    name: 'Padma Shyam res Perungudi',
-    client: 'Padma Shyam Suryodev',
-    fy: '2025-2026',
-    quoteGross: 1215840,
-    collectionReceived: 610000,
-    expenses: { material: 399363, labour: 157761, subcontract: 0, consultants: 39600, miscellaneous: 35730 },
-    status: 'active',
-  },
-  {
-    // 3BHK villa full interior — active, carcass done, finishing stage
-    id: 2,
-    name: 'Ravi Kumar Villa — Adyar',
-    client: 'Ravi Kumar Sharma',
-    fy: '2025-2026',
-    quoteGross: 2450000,
-    collectionReceived: 1837500,
-    expenses: { material: 875200, labour: 298500, subcontract: 162000, consultants: 68000, miscellaneous: 38750 },
-    status: 'active',
-  },
-  {
-    // 2BHK apartment full interior — handed over, payments closed
-    id: 3,
-    name: 'Meenakshi Apt Interiors — Velachery',
-    client: 'Meenakshi Rajendran',
-    fy: '2025-2026',
-    quoteGross: 875000,
-    collectionReceived: 875000,
-    expenses: { material: 294500, labour: 112800, subcontract: 0, consultants: 33000, miscellaneous: 17640 },
-    status: 'completed',
-  },
-  {
-    // Commercial office 4500 sqft fit-out — mid execution, subcontractor heavy
-    id: 4,
-    name: 'Sundar Tech Office Fit-out — Nungambakkam',
-    client: 'Sundar Pichai Enterprises',
-    fy: '2025-2026',
-    quoteGross: 3820000,
-    collectionReceived: 1910000,
-    expenses: { material: 648000, labour: 196000, subcontract: 524000, consultants: 88000, miscellaneous: 49500 },
-    status: 'active',
-  },
-  {
-    // 4BHK bungalow — recently started, advance received, design & procurement phase
-    id: 5,
-    name: 'Lakshmi Narayan res — Besant Nagar',
-    client: 'Lakshmi Narayan Iyer',
-    fy: '2025-2026',
-    quoteGross: 1680000,
-    collectionReceived: 840000,
-    expenses: { material: 312500, labour: 118400, subcontract: 0, consultants: 56000, miscellaneous: 22800 },
-    status: 'active',
-  },
-  {
-    // Boutique showroom refit — completed and handed over last quarter
-    id: 6,
-    name: 'Priya Boutique Showroom Refit — T Nagar',
-    client: 'Priya Fashion House',
-    fy: '2025-2026',
-    quoteGross: 990000,
-    collectionReceived: 990000,
-    expenses: { material: 318400, labour: 129600, subcontract: 96000, consultants: 27500, miscellaneous: 16200 },
-    status: 'completed',
-  },
-  {
-    // New 3BHK residence — WO signed, design approved, material procurement starting
-    id: 7,
-    name: 'Anand Residence — Porur',
-    client: 'Anand Krishnamurthy',
-    fy: '2025-2026',
-    quoteGross: 1540000,
-    collectionReceived: 770000,
-    expenses: { material: 198600, labour: 64200, subcontract: 0, consultants: 52000, miscellaneous: 14800 },
-    status: 'active',
-  },
-  {
-    // Dental clinic interior — on hold due to client delay in civil works
-    id: 8,
-    name: 'Kavitha Dental Clinic — Chromepet',
-    client: 'Dr. Kavitha Subramanian',
-    fy: '2025-2026',
-    quoteGross: 620000,
-    collectionReceived: 310000,
-    expenses: { material: 148200, labour: 58400, subcontract: 0, consultants: 24000, miscellaneous: 12600 },
-    status: 'onhold',
-  },
-];
 
 function fmt(n) {
   if (!n && n !== 0) return '₹0';
@@ -142,15 +50,33 @@ const EXPENSE_COLORS = {
   miscellaneous: '#64748b',
 };
 
+function mapProject(p) {
+  return {
+    ...p,
+    quoteGross:          Number(p.quoteGross          || 0),
+    collectionReceived:  Number(p.collectionReceived  || 0),
+    expenses: {
+      material:      Number(p.expenses?.material      || 0),
+      labour:        Number(p.expenses?.labour        || 0),
+      subcontract:   Number(p.expenses?.subcontract   || 0),
+      consultants:   Number(p.expenses?.consultants   || 0),
+      miscellaneous: Number(p.expenses?.miscellaneous || 0),
+    },
+    status: p.status || 'active',
+    fy:     p.fy     || '',
+  };
+}
+
 export default function ProjectsPage() {
-  const [projects, setProjects] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      return saved ? JSON.parse(saved) : INITIAL_PROJECTS;
-    } catch {
-      return INITIAL_PROJECTS;
-    }
-  });
+  const [projects, setProjects] = useState([]);
+  const [loadingProjects, setLoadingProjects] = useState(true);
+
+  useEffect(() => {
+    projectsApi.getAll()
+      .then(r => setProjects((r.data || []).map(mapProject)))
+      .catch(() => setProjects([]))
+      .finally(() => setLoadingProjects(false));
+  }, []);
 
   const [editing, setEditing] = useState(null); // project id or 'new'
   const [form, setForm] = useState(null);
@@ -159,10 +85,6 @@ export default function ProjectsPage() {
   const [summaryProject, setSummaryProject] = useState(null); // project for summary modal
   const [summaryData, setSummaryData] = useState(null);
   const [summaryLoading, setSummaryLoading] = useState(false);
-
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(projects));
-  }, [projects]);
 
   // ── Aggregate summary ──
   const totalBudget = projects.reduce((s, p) => s + p.quoteGross * BUDGET_RATIO, 0);
@@ -315,6 +237,9 @@ export default function ProjectsPage() {
       </div>
 
       {/* ── Project Cards Grid ── */}
+      {loadingProjects && (
+        <div style={{ textAlign: 'center', padding: 40, color: '#64748b' }}>Loading projects…</div>
+      )}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 20 }}>
         {projects.map(project => {
           const budget = project.quoteGross * BUDGET_RATIO;
@@ -531,7 +456,7 @@ export default function ProjectsPage() {
 
               {!summaryLoading && summaryData && (() => {
                 const d = summaryData;
-                const balColor = Number(d.balanceAsOnDate) >= 0 ? '#10b981' : '#ef4444';
+                const balColor = Number(d.balanceDue) >= 0 ? '#10b981' : '#ef4444';
                 const fmtR = n => '₹' + Number(n).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
                 return (
@@ -541,7 +466,7 @@ export default function ProjectsPage() {
                       {[
                         { label: 'Quote Value (Gross)', val: fmtR(d.quoteGross), color: '#6366f1' },
                         { label: 'Collection Received', val: fmtR(d.collectionReceived), color: '#10b981' },
-                        { label: 'Balance as on Date', val: fmtR(d.balanceAsOnDate), color: balColor },
+                        { label: 'Balance Due', val: fmtR(d.balanceDue), color: balColor },
                       ].map(({ label, val, color }) => (
                         <div key={label} style={{ background: '#f8fafc', borderRadius: 10, padding: '12px 14px', border: '1px solid #e2e8f0' }}>
                           <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 4 }}>{label}</div>
@@ -605,6 +530,21 @@ export default function ProjectsPage() {
                             <td style={{ padding: '10px 12px', color: '#dc2626' }}>Total Balance to be Paid</td>
                             <td style={{ padding: '10px 12px', textAlign: 'right', color: '#dc2626' }}>{fmtR(d.totals.balancePwj)}</td>
                             <td style={{ padding: '10px 12px', textAlign: 'right', color: '#dc2626' }}>{fmtR(d.totals.balanceActual)}</td>
+                          </tr>
+                          <tr style={{ borderTop: '2px solid #e2e8f0' }}>
+                            <td style={{ padding: '10px 12px', fontWeight: 700, color: '#0f172a' }}>Total Expenses for the Project</td>
+                            <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 700 }}>{fmtR(d.totalExpensesPwj)}</td>
+                            <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 700 }}>{fmtR(d.totalExpensesActual)}</td>
+                          </tr>
+                          <tr>
+                            <td style={{ padding: '9px 12px' }}>GST</td>
+                            <td style={{ padding: '9px 12px', textAlign: 'right' }}></td>
+                            <td style={{ padding: '9px 12px', textAlign: 'right' }}>{fmtR(d.gstActual)}</td>
+                          </tr>
+                          <tr style={{ borderBottom: '2px solid #e2e8f0' }}>
+                            <td style={{ padding: '10px 12px', fontWeight: 700, color: '#0f172a' }}>Gross Expenses (for P&amp;L)</td>
+                            <td style={{ padding: '10px 12px', textAlign: 'right' }}></td>
+                            <td style={{ padding: '10px 12px', textAlign: 'right', fontWeight: 700 }}>{fmtR(d.grossExpensesActual)}</td>
                           </tr>
                         </tbody>
                       </table>
